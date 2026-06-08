@@ -1,0 +1,27 @@
+# --- Core Data & Math ---
+numpy
+scipy
+pandas
+jupyter
+
+# --- Plotting & Visualization ---
+matplotlib
+seaborn
+plotly
+nbformat
+
+# --- Machine Learning & Stats ---
+scikit-learn
+xgboost
+statsmodels
+umap-learn
+hdbscan
+
+# --- Neuroscience Feature Extraction ---
+efel
+ipfx
+pyabf
+
+# --- Utilities & Tracking ---
+openpyxl
+mlflow
