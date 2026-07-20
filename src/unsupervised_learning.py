@@ -6,7 +6,6 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import plotly.express as px
 import umap
-import math
 
 from scipy import stats
 
@@ -228,21 +227,60 @@ def plot_3d_general(df_res, method_name, model=None, save_it=False, output_dir="
         df_plot['Condition'] = df_plot['Condition'].replace(condition_mapping)
 
     title = f"{method_name.upper()} Interactivo 3D"
+
     if method_name.lower() == 'pca' and model is not None:
-        title += f" (Varianza: {np.sum(model.explained_variance_ratio_)*100:.2f}%)"
+        var = model.explained_variance_ratio_
+        title += f" (Varianza Total: {np.sum(var) * 100:.2f}%)"
+
+        labels = {
+            'Comp1': f'PC1 ({var[0]:.2%})',
+            'Comp2': f'PC2 ({var[1]:.2%})',
+            'Comp3': f'PC3 ({var[2]:.2%})'
+        }
+    else:
+        labels = {
+            'Comp1': f'{method_name.upper()} 1',
+            'Comp2': f'{method_name.upper()} 2',
+            'Comp3': f'{method_name.upper()} 3'
+        }
 
     fig = px.scatter_3d(
-        df_plot, x='Comp1', y='Comp2', z='Comp3',
-        color='Condition', symbol='Type' if 'Type' in df_plot.columns else None,
+        df_plot,
+        x='Comp1',
+        y='Comp2',
+        z='Comp3',
+        color='Condition',
+        symbol='Type' if 'Type' in df_plot.columns else None,
         color_discrete_map={
-            'Control': config.COLORS["Control"], 
+            'Control': config.COLORS["Control"],
             'Pathological': config.COLORS["Pathological"]
         },
         symbol_map={'Normal': 'circle', 'Outlier': 'x'},
-        title=title, opacity=0.7,
-        labels={'Comp1': 'Eje 1', 'Comp2': 'Eje 2', 'Comp3': 'Eje 3'}
+        title=title,
+        opacity=0.7,
+        labels=labels
     )
+
     fig.update_traces(marker=dict(size=5))
+
+    if method_name.lower() == 'pca' and model is not None:
+        var = model.explained_variance_ratio_
+
+        fig.update_layout(
+            scene=dict(
+                xaxis_title=f'PC1 ({var[0]:.2%})',
+                yaxis_title=f'PC2 ({var[1]:.2%})',
+                zaxis_title=f'PC3 ({var[2]:.2%})'
+            )
+        )
+    else:
+        fig.update_layout(
+            scene=dict(
+                xaxis_title=f'{method_name.upper()} 1',
+                yaxis_title=f'{method_name.upper()} 2',
+                zaxis_title=f'{method_name.upper()} 3'
+            )
+        )
 
     if save_it:
         os.makedirs(output_dir, exist_ok=True)
@@ -343,7 +381,7 @@ def plot_split_heatmaps(df, separate_by_target=False):
     tabular_cols = [
         'Target', 'RMP_mean', 'R_in_mean', 'C_in_mean', 
         'EPSC_freq', 'EPSC_amp_mean', 'IPSC_freq', 'IPSC_amp_mean',
-        'Rheobase_x6', 'AP_Threshold', 'Membrane_Depol', 'AP_AHP', 
+        'Rheobase_xfactor', 'AP_Threshold', 'Membrane_Depol', 'AP_AHP', 
         'AP_Amplitude', 'AP_HalfWidth'
     ]
     
@@ -406,7 +444,7 @@ def plot_key_metrics_heatmap(df):
     key_cols = [
         'Target', 'RMP_mean', 'R_in_mean', 'C_in_mean', 
         'EPSC_freq', 'EPSC_amp_mean', 'IPSC_freq', 'IPSC_amp_mean',
-        'Rheobase_x6', 'AP_Threshold', 'Membrane_Depol', 'AP_AHP', 'AP_Amplitude', 'AP_HalfWidth'
+        'Rheobase_xfactor', 'AP_Threshold', 'Membrane_Depol', 'AP_AHP', 'AP_Amplitude', 'AP_HalfWidth'
     ]
 
     
@@ -433,8 +471,8 @@ def plot_k_currents_heatmap(df):
     corr_matrix = df[current_cols].corr()
 
     plt.figure(figsize=(14, 12))
-    sns.heatmap(corr_matrix, cmap='magma', annot=False) # Sin números porque son muchas
-    plt.title('Mapa de Calor: Dinámica de Corrientes de Potasio', fontsize=16)
+    sns.heatmap(corr_matrix, cmap='RdBu_r', annot=True, fmt = ".2f")
+    plt.title('Heatmap: Currents of Potasio', fontsize=16)
     plt.show()
 
 def plot_fr_currents_heatmap(df):
@@ -444,8 +482,8 @@ def plot_fr_currents_heatmap(df):
     corr_matrix = df[current_cols].corr()
 
     plt.figure(figsize=(14, 12))
-    sns.heatmap(corr_matrix, cmap='magma', annot=False) # Sin números porque son muchas
-    plt.title('Mapa de Calor: Dinámica de Corrientes de Fr', fontsize=16)
+    sns.heatmap(corr_matrix, cmap='RdBu_r', annot=True, fmt = ".2f")
+    plt.title('Heatmap: Currents of Fr', fontsize=16)
     plt.show()
 
 
@@ -456,15 +494,26 @@ def plot_ih_currents_heatmap(df):
     corr_matrix = df[current_cols].corr()
 
     plt.figure(figsize=(14, 12))
-    sns.heatmap(corr_matrix, cmap='magma', annot=False) # Sin números porque son muchas
-    plt.title('Mapa de Calor: Dinámica de Corrientes de Ih', fontsize=16)
+    sns.heatmap(corr_matrix, cmap='RdBu_r', annot=True, fmt = ".2f")
+    plt.title('Heatmap: Currents of Ih', fontsize=16)
+    plt.show()
+
+def plot_na_currents_heatmap(df):
+    # Filtramos todas las columnas que empiecen por 'Ih_Sweep'
+    current_cols = [c for c in df.columns if 'Na_Sweep' in c or 'Target' in c]
+    
+    corr_matrix = df[current_cols].corr()
+
+    plt.figure(figsize=(14, 12))
+    sns.heatmap(corr_matrix, cmap='RdBu_r', annot=True, fmt = ".2f")
+    plt.title('Heatmap: Currents of Na', fontsize=16)
     plt.show()
 
 def plot_target_correlation(df):
     # Calculamos correlación de todo contra la columna 'Target'
     target_corr = df.drop(columns=['Cell_ID', 'Phenotype']).corr()['Target'].sort_values(ascending=False)
 
-    # print("Target correlations: ", target_corr)
+    print("Target correlations: ", target_corr)
     
     # Convertimos a DataFrame para seaborn
     plt.figure(figsize=(6, 12))
@@ -474,7 +523,7 @@ def plot_target_correlation(df):
                 cbar=False,
                 fmt=".2f")
     
-    plt.title('¿Qué variables definen la Patología?', fontsize=14)
+    plt.title('Linear Feature Importance (Pearson Correlation)', fontsize=14)
     plt.show()
 
 
@@ -1447,75 +1496,4 @@ def plot_knn_hdbscan_comparison(df_knn, df_hdbscan):
         ax.set_ylabel('UMAP 2')
 
     plt.tight_layout()
-    plt.show()
-
-
-def plot_violin(df, data_df, num_plots = 10):
-    # 1. Get the top 6 features (even if not strictly significant, they are the strongest trends)
-    num_plots = 6
-    top_features = df['Feature'].head(num_plots).tolist()
-
-    print(f"Plotting the top {num_plots} highest-trending features (Univariate Analysis)...")
-
-    cols = 3
-    rows = math.ceil(len(top_features) / cols)
-    fig, axes = plt.subplots(rows, cols, figsize=(15, 5 * rows))
-    axes = axes.flatten() 
-
-    for i, feature in enumerate(top_features):
-        sns.violinplot(
-            data=data_df, 
-            x='Phenotype', 
-            y=feature, 
-            hue='Phenotype',
-            palette={'Control': '#2ca02c', 'Pathological': '#d62728'},
-            ax=axes[i],
-            inner="quartile",
-            legend=False
-        )
-        # Show the Raw P-Value instead of FDR so users can see the trend
-        raw_p = df.loc[df['Feature'] == feature, 'Raw_p_value'].values[0]
-        
-        axes[i].set_title(f"{feature}\n(Raw p-val: {raw_p:.3f})", fontweight='bold')
-        axes[i].set_xlabel('')
-        axes[i].set_ylabel('Measurement')
-
-    for j in range(i + 1, len(axes)):
-        fig.delaxes(axes[j])
-
-    plt.tight_layout()
-    plt.show()
-
-def plot_class_balance(data_df):
-    plt.figure(figsize=(6, 4))
-    ax = sns.countplot(
-        data=data_df,
-        x='Phenotype',
-        hue='Phenotype',
-        palette={'Control': '#2ca02c', 'Pathological': '#d62728'},
-        legend=False
-    )
-
-    plt.title('Dataset Class Balance')
-    plt.ylabel('Number of Cells')
-
-    total = len(data_df)
-
-    for p in ax.patches:
-        count = int(p.get_height())
-        perc = count / total * 100
-
-        x = p.get_x() + p.get_width()/2
-        y = p.get_height()
-
-        ax.annotate(
-            f'{count}\n({perc:.1f}%)',
-            (x, y),
-            ha='center',
-            va='bottom'
-        )
-
-    ymax = max(p.get_height() for p in ax.patches)
-    ax.set_ylim(0, ymax * 1.15)
-
     plt.show()

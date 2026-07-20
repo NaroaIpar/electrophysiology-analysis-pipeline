@@ -1,5 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
+import matplotlib.transforms as transforms
 import pandas as pd
 from pathlib import Path
 import ast
@@ -60,19 +61,6 @@ SIGNAL_SOURCE_MAP = {
     }
 }
 
-# def get_signals_by_protocol(abf, protocol_name):
-#     """
-#     Dynamically assigns Voltage and Current signals based on the protocol mapping.
-#     Ensures V-Clamp vs I-Clamp consistency for feature extraction.
-#     """
-#     # Default to sweepY=Voltage and sweepC=Current if protocol not found
-#     mapping = SIGNAL_SOURCE_MAP.get(protocol_name, {"voltage": "sweepY", "current": "sweepC"})
-    
-#     # getattr(object, "string") is equivalent to object.string
-#     voltage_signal = getattr(abf, mapping["voltage"])
-#     current_signal = getattr(abf, mapping["current"])
-    
-#     return voltage_signal, current_signal
 
 def get_signals_automated(abf):
     """
@@ -840,7 +828,7 @@ def get_automatic_cursors(abf):
     c2 = start - int(10 * ms)       
     c3 = start + 1                  
     c4 = end - int(20 * ms)         
-    c5 = end + int(50 * ms)         
+    c5 = end + int(20 * ms)         
     
     # Safety: Ensure c5 doesn't exceed signal length
     c5 = min(c5, total_points - 1)
@@ -1002,10 +990,10 @@ def spike_features(abf, cursors):
 ##########################################
 ############ PRINT AND PLOT ############## 
 ##########################################
-def plot_cursor_for_analysis(abf, cursors_list):
+def plot_cursor_for_analysis_v1(abf, cursors_list):
     """
     Plots the voltage and current traces, zooming in on the cursors 
-    to ensure legibility for WP2 verification.
+    to ensure legibility.
     """
 
     # Convert indices to Time (ms)
@@ -1026,9 +1014,9 @@ def plot_cursor_for_analysis(abf, cursors_list):
     for i, c_t in enumerate(cursors_time):
         ax1.axvline(c_t, linestyle="--", color='red', alpha=0.6)
         # Use alternate heights for labels to increase readability
-        y_pos = ax1.get_ylim()[1] if (i % 2 == 0) else ax1.get_ylim()[1] * 0.9
+        y_pos = ax1.get_ylim()[1] if ((i+1) % 2 == 0) else ax1.get_ylim()[1] * 0.3
         ax1.text(c_t, y_pos, f"C{i+1}", color='red', fontsize=10, 
-                 fontweight='bold', ha='center', bbox=dict(facecolor='white', alpha=0.6))
+                 fontweight='bold', ha='center')
 
     # --- DYNAMIC ZOOM LOGIC ---
     # We define the zoom area from 50ms before C1 to 100ms after C5
@@ -1039,7 +1027,7 @@ def plot_cursor_for_analysis(abf, cursors_list):
     # ---------------------------
 
     # Place the legend outside or in the best empty spot
-    ax1.legend(loc='upper right', fontsize='small', ncol=2) # ncol=2 makes it more compact
+    ax1.legend(loc='lower left', fontsize='small', ncol=2) # ncol=2 makes it more compact
 
     ax1.set_title(f"WP2 Feature Extraction: Focused View\nProtocol: {abf.protocol} | ID: {abf.abfID}")
     ax1.set_ylabel(f"Voltage - Membrane Potential ({v_unit})")
@@ -1052,6 +1040,80 @@ def plot_cursor_for_analysis(abf, cursors_list):
     plt.tight_layout()
     return fig
 
+def plot_cursor_for_analysis(abf, cursors_list):
+    """
+    Plots the voltage and current traces, zooming in on the cursors 
+    to ensure legibility.
+    """
+    # 1. ORDENAR LOS CURSORES: Garantiza que el zoom y las etiquetas sean consistentes
+    cursors_list = sorted(cursors_list)
+
+    # Convert indices to Time (ms)
+    cursors_time = [c / abf.dataPointsPerMs for c in cursors_list]
+    
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True, figsize=(12, 7))
+    
+    for sweep in abf.sweepList:
+        abf.setSweep(sweep)
+        time_ms = abf.sweepX * 1000
+
+        v_trace, c_trace, v_unit, c_unit = get_signals_automated(abf)
+        
+        ax1.plot(time_ms, v_trace, alpha=0.5, linewidth=0.8, label=f"Sweep {sweep}")
+        ax2.plot(time_ms, c_trace, alpha=0.5, linewidth=0.8)
+
+    # 2. SISTEMA DE COORDENADAS RELATIVO:
+    # Esto permite colocar texto basado en el porcentaje de altura del gráfico (0 a 1),
+    # ignorando completamente los valores reales de voltaje (que pueden ser negativos).
+    trans = ax1.get_xaxis_transform() 
+
+    # Plot cursors with staggered labels and bounding boxes
+    for i, c_t in enumerate(cursors_time):
+        ax1.axvline(c_t, linestyle="--", color='red', alpha=0.6)
+        
+        # Alternating heights
+        y_pos = 0.95 if ((i+1) % 2 == 0) else 0.80
+        
+        # Create a bounding box (bbox) for the text
+        box_style = dict(facecolor='white', edgecolor='red', alpha=0.9, boxstyle='round,pad=0.2')
+        
+        # ha='left' pushes the text to the right of the cursor line
+        ax1.text(c_t, y_pos, f" C{i+1} ", color='black', fontsize=10, 
+                 fontweight='bold', ha='left', va='center', transform=trans,
+                 bbox=box_style)
+
+    # --- DYNAMIC ZOOM LOGIC ---
+    if cursors_time:
+        zoom_start = max(0, cursors_time[0] - 50)
+        zoom_end = min(time_ms[-1], cursors_time[-1] + 100)
+        ax1.set_xlim(zoom_start, zoom_end)
+    # ---------------------------
+
+    # Place the legend in the bottom plot (ax2) to declutter the top plot (ax1)
+    # ax1.legend(loc='lower left', fontsize='small', ncol=2) # ncol=2 makes it more compact
+
+    # Shift 10 pixels right (X=10) and 0 pixels up (Y=0)
+    offset = transforms.ScaledTranslation(10/72, 0/72, fig.dpi_scale_trans)
+
+    ax1.legend(
+        loc='lower left', 
+        bbox_to_anchor=(0, 0), 
+        bbox_transform=ax1.transAxes + offset, 
+        fontsize='small', 
+        ncol=2
+    )
+
+
+    ax1.set_title(f"WP2 Feature Extraction: Focused View\nProtocol: {abf.protocol} | ID: {abf.abfID}")
+    ax1.set_ylabel(f"Voltage - Membrane Potential ({v_unit})")
+    ax2.set_ylabel(f"Current - Applied Current ({c_unit})")
+    ax2.set_xlabel("Time (ms)")
+    
+    ax1.grid(True, linestyle=':', alpha=0.4)
+    ax2.grid(True, linestyle=':', alpha=0.4)
+    
+    plt.tight_layout()
+    return fig
 
 def plot_abf(abf):
     """
